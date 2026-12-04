@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tripwise · Destination planner</title>
+<link rel="stylesheet" href="styles.css">
+<body class="destination-page">
+<header><div class="topbar"><span class="brand-mark" aria-hidden="true">T</span><strong>Tripwise</strong><small>Group 10 · Final-year project</small></div></header>
+<main>
+  <div class="intro"><div><h1>Destination planner</h1><p>Find destinations, give feedback, and build an itinerary from your choice.</p></div><a href="goa.html">Goa scheduling demo</a></div>
+  <div class="layout">
+    <form class="panel" id="trip">
+      <h2>Traveller profile</h2>
+      <label for="profile">Local profile name</label><input id="profile" maxlength="60" required value="Panel demo">
+      <fieldset><legend>Interest questionnaire</legend><div id="interests"></div></fieldset>
+      <fieldset><legend>Trip request</legend>
+        <div class="row">
+          <div><label for="days">Days</label><input id="days" type="number" min="1" max="5" required value="3"></div>
+          <div><label for="price">Maximum price tier</label><select id="price"><option>Budget</option><option selected>Mid-range</option><option>Premium</option><option>Luxury</option><option>Ultra Luxury</option></select></div>
+        </div>
+        <label for="country">Country</label><select id="country"></select>
+      </fieldset>
+      <button id="submit" class="primary">Find destinations</button>
+      <button type="button" class="text-button" id="history">Saved places and itineraries</button>
+    </form>
+    <div>
+      <section id="results" class="empty" aria-live="polite"><h2>Recommendations</h2><p>Submit your trip request to rank destinations from the IEEE dataset.</p></section>
+      <section id="itinerary" hidden></section>
+      <section id="saved" class="panel" style="margin-top:14px" hidden></section>
+    </div>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script src="destination-ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tripwise · Adaptive trip planner</title><link rel="stylesheet" href="styles.css">
+<body>
+<header><div class="topbar"><span class="brand-mark" aria-hidden="true">T</span><strong>Tripwise</strong><small>Final-year project</small></div></header>
+<main>
+  <div class="intro">
+    <div><h1>Goa trip planner</h1><p>Set a budget and your interests to build a day-by-day itinerary.</p></div>
+    <button type="button" id="print" class="secondary" onclick="window.print()" disabled>Print itinerary</button>
+  </div>
+  <div class="layout">
+    <form class="panel" id="form">
+      <h2>Trip settings</h2>
+      <label for="profile">Traveller profile</label><input id="profile" value="Panel demo" required maxlength="60">
+      <div class="row">
+        <div><label for="days">Days</label><input id="days" type="number" value="2" min="1" max="5" required></div>
+        <div><label for="group">Travellers</label><input id="group" type="number" value="4" min="1" max="12" required></div>
+      </div>
+      <label for="budget">Budget per person (₹)</label><input id="budget" type="number" value="7000" min="0" required>
+      <div class="row">
+        <div><label for="stay">Stay tier</label><select id="stay"><option>Budget</option><option>Comfort</option></select></div>
+        <div><label for="weather">Weather</label><select id="weather"><option>Clear</option><option>Rainy</option></select></div>
+      </div>
+      <label for="hours">Hours per day from 09:00</label><input id="hours" type="number" value="12" min="6" max="14" required>
+      <fieldset><legend>Group interests</legend><div id="preferences"></div></fieldset>
+      <button class="primary" id="generate">Generate itinerary</button>
+      <button type="button" class="text-button" onclick="reset()">Reset profile feedback</button>
+    </form>
+    <div>
+      <section id="output" aria-label="Itinerary">
+        <div class="empty"><h2>Your itinerary</h2><p>Generate a plan to see your schedule and estimated costs.</p></div>
+      </section>
+      <section class="panel" id="dataset-panel" hidden>
+        <h2>IEEE destination recommendations</h2>
+        <p id="dataset-summary" class="notice"></p>
+        <p class="notice">Entries show the destination IDs provided by the dataset.</p>
+        <label for="country">Destination country</label>
+        <select id="country"><option>All countries</option><option selected>India</option></select>
+        <ol id="destination-results"></ol>
+      </section>
+    </div>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<script>
+const cats=['beach','culture','adventure','nature','food','nightlife'];let request=null,plan=null,seed=7;const $=id=>document.getElementById(id);const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const money=n=>'₹'+Math.round(n).toLocaleString('en-IN');const time=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+const defaults = [90, 60, 40, 50, 65, 70];
+cats.forEach((category, i) => $('preferences').insertAdjacentHTML('beforeend', `
+  <div class="interest">
+    <label for="p-${category}">${category[0].toUpperCase() + category.slice(1)}</label>
+    <input type="range" id="p-${category}" min="0" max="100" value="${defaults[i]}"
+      oninput="document.getElementById('v-${category}').value=this.value+'%'">
+    <output id="v-${category}" for="p-${category}">${defaults[i]}%</output>
+  </div>
+`));
+async function api(path,p){const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const out=await r.json();if(!r.ok)throw Error(out.error);return out}
+function toast(s){$('toast').textContent=s;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',3500)}
+$('form').onsubmit=async e=>{e.preventDefault();request={profile:$('profile').value.trim(),days:+$('days').value,group:+$('group').value,budget:+$('budget').value,stay:$('stay').value,weather:$('weather').value,hours:+$('hours').value,preferences:Object.fromEntries(cats.map(c=>[c,+$('p-'+c).value])),seed,excluded:[]};await generate()};
+async function generate(){if(!request)return;$('generate').disabled=true;try{const [itinerary]=await Promise.all([api('plan',request),loadDestinations()]);plan=itinerary;render()}catch(e){toast(e.message)}finally{$('generate').disabled=false}}
+async function loadDestinations(){
+ const country=$('country').value;
+ const data=await api('destinations',{
+  country, preferences:request.preferences, stay:request.stay==='Budget'?'Budget':'Mid-range'
+ });
+ $('country').replaceChildren(...['All countries',...data.countries].map(name=>new Option(name,name)));
+ $('country').value=country;
+ const {users,destinations,ratings}=data.stats;
+ $('dataset-summary').textContent=`${users.toLocaleString()} profiles · ${destinations.toLocaleString()} destinations · ${ratings.toLocaleString()} ratings`;
+ $('destination-results').innerHTML=data.results.map(row=>`<li style="margin-bottom:12px">
+  <b>${escape(row.name)}</b> · ${escape(row.country)} · ${escape(row.price_level)}<br>
+  ${escape(row.activities.join(', '))}<br>
+  <small>${row.rating===null?'No historical ratings':`${row.rating.toFixed(2)}/5 from ${row.rating_count} ratings`}</small>
+ </li>`).join('') || '<li>No destinations match this country and price tier.</li>';
+ $('dataset-panel').hidden=false;
+}
+$('country').onchange=()=>loadDestinations().catch(error=>toast(error.message));
+function render(){$('print').disabled=Boolean(plan.error);if(plan.error){$('output').innerHTML=`<div class="error"><strong>No feasible plan at this budget</strong><p>${escape(plan.error)}</p><p>Minimum estimated essentials: ${money(plan.minimum)} per person.</p></div>`;return}let c=plan.cost; $('output').innerHTML=`<div class="results"><div class="results-heading"><h2>Your itinerary</h2><button class="secondary" onclick="seed++;request.seed=seed;generate()">Regenerate itinerary</button></div><div class="metrics"><div class="metric"><small>Estimated cost / person</small><strong>${money(c.total)}</strong><small>of ${money(c.budget)} budget</small></div><div class="metric"><small>Budget remaining / person</small><strong>${money(c.remaining)}</strong><small>Group estimate: ${money(c.groupTotal)}</small></div><div class="metric"><small>Recorded feedback</small><strong>${plan.feedback}</strong><small>${plan.feedback?'Learning profile active':'New user · questionnaire prior'}</small></div></div><div class="checks">${plan.checks.map(s=>`<span class="badge">✓ ${s}</span>`).join('')}</div><div class="costs"><span>Stay ${money(c.stay)}</span><span>Transport ${money(c.transport)}</span><span>Meals ${money(c.meals)}</span><span>Activities ${money(c.activities)}</span></div><p class="notice">Costs, travel times and opening hours use demo estimates.</p></div>${plan.days.map((d,di)=>`<article class="day"><h2>Day ${d.day}<span class="badge">${d.events.filter(e=>!e.meal).length} activities</span></h2>${d.events.map((e,ei)=>`<div class="event ${e.meal?'meal':''}"><div class="time">${time(e.start)}–${time(e.end)}${e.travel?`<br>+ ${e.travel} min travel`:''}</div><div><strong>${escape(e.name)}</strong>${e.meal?'<small>Reserved meal and rest time · included in daily estimate</small>':`<small>${escape(e.area)} · ${e.category} · ${e.indoor?'Indoor':'Outdoor'} · ${money(e.price)} estimated</small><p style="font-size:12px">${escape(e.reason)}</p><div class="actions" id="act-${di}-${ei}"><button onclick="feedback(${di},${ei},1,'Kept')">Keep</button><button class="secondary" onclick="feedback(${di},${ei},.2,'Swapped')">Swap</button><button class="secondary" onclick="feedback(${di},${ei},0,'Removed')">Remove</button><button class="secondary" onclick="rate(${di},${ei})">Rate</button></div>`}</div></div>`).join('')}${d.events.filter(e=>!e.meal).length===0?'<p>No additional activity fits this window and budget.</p>':''}</article>`).join('')}<details><summary>How this recommendation works</summary><p>Questionnaire → hard constraint filter → Linear Thompson Sampling → greedy itinerary → feedback update. The bandit scores feasible activities; it does not solve the entire route.</p><p>Keep = 1; swap = 0.2; remove = 0; rating = stars / 5. Learning persists locally for this profile. A single response does not guarantee a particular next recommendation.</p><div class="weights">${cats.map((k,i)=>`<div><small>${k} · learned coefficient</small><b style="float:right">${plan.weights[i+1].toFixed(2)}</b><div class="bar"><span style="width:${Math.min(100,Math.max(0,plan.weights[i+1]*100))}%"></span></div></div>`).join('')}</div></details>`}
+async function feedback(di,ei,reward,label){const item=plan.days[di].events[ei];if(item.feedback)return;try{await api('feedback',{profile:request.profile,x:item.x,reward,name:item.name});item.feedback=true;$('act-'+di+'-'+ei).innerHTML=`<span class="badge">${label} · feedback saved</span>`;toast('Model updated. Regenerate to use the new evidence.');if(label==='Swapped'||label==='Removed'){request.excluded.push(item.id);request.seed=++seed;await generate()}}catch(e){toast(e.message)}}
+function rate(di,ei){const n=prompt('Rate this recommendation from 1 to 5 stars:','4');if(n!==null&&Number(n)>=1&&Number(n)<=5)feedback(di,ei,Number(n)/5,'Rated '+n+'/5')}
+async function reset(){await api('reset',{profile:$('profile').value.trim()});toast('Profile reset to questionnaire-based cold start.');if(request)await generate()}
+</script>
+</body>
+</html>

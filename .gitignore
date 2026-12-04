@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+.venv/
+.vercel/
+.env
+.env.*
+*.sqlite3*
+/prototype/*.jpg
+/prototype/preview.png
+/prototype/ieee-travel.zip
